@@ -7,7 +7,7 @@ import pg from 'pg';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT || process.env.SERVER_PORT) || 3000;
 const SEED = Number(process.env.SEED) || 20260101;
 const SAVE_FILE = path.join(__dirname, 'world.json');
 const DIST_DIR = path.join(__dirname, '..', 'dist');
@@ -480,7 +480,7 @@ wss.on('connection', (ws) => {
       player.money += Math.floor(p.price * (count / p.count));
       player.pendingSell = null;
       persistPlayerState(player); syncEconomy(player);
-      sys(player, Sold x  for {Math.floor(p.price * (count / p.count))}.);
+      sys(player, `Sold ${count}x ${p.name} for $${Math.floor(p.price * (count / p.count))}.`);
       return;
     }
     if (msg.type === 'sell_fail') { player.pendingSell = null; sys(player, 'Sell failed: not enough items.'); return; }
@@ -491,7 +491,7 @@ wss.on('connection', (ws) => {
       const reward = Math.floor(p.reward * (count / p.count));
       player.money += reward; player.pendingOrder = null;
       persistPlayerState(player); syncEconomy(player);
-      sys(player, Order complete: delivered x  for {reward}.);
+      sys(player, `Order complete: delivered ${count}x ${p.name} for $${reward}.`);
       return;
     }
     if (msg.type === 'order_fail') { player.pendingOrder = null; sys(player, 'Order failed: missing items.'); return; }
@@ -503,8 +503,8 @@ wss.on('connection', (ws) => {
       const a = { id: nextAuctionId++, sellerName: player.name, item, count, price: p.price, createdAt: nowIso() };
       auctions.unshift(a); if (auctions.length > 50) auctions.length = 50;
       player.pendingAh = null; markAuctions(); persistPlayerState(player);
-      sys(player, Listed auction #: x item: for {p.price}.);
-      broadcastSys(${player.name} listed x item: on /ah for {p.price} (id ).);
+      sys(player, `Listed auction #${a.id}: ${count}x item:${item} for $${p.price}.`);
+      broadcastSys(`${player.name} listed ${count}x item:${item} on /ah for $${p.price} (id ${a.id}).`);
       return;
     }
     if (msg.type === 'ah_sell_fail') { player.pendingAh = null; sys(player, 'AH sell failed: no item to list.'); return; }
@@ -516,7 +516,7 @@ wss.on('connection', (ws) => {
       if (y < 0 || y > 255) return;
       if (blockId < 0 || blockId > 255) return;
       if (inSpawn(x, z) && y >= 0) { sys(player, 'Spawn is protected.'); return; }
-      const key = ${x},,;
+      const key = `${x},${y},${z}`;
       edits.set(key, [x, y, z, blockId]); markBlock(key);
       broadcast({ type: 'edit', x, y, z, id: blockId, from: id }, ws);
       return;
@@ -557,7 +557,7 @@ wss.on('connection', (ws) => {
     persistPlayerState(player);
     players.delete(id);
     broadcast({ type: 'leave', id });
-    broadcastSys(${player.name} left the realm.);
+    broadcastSys(`${player.name} left the realm.`);
   });
   ws.on('error', () => {});
 });
@@ -593,12 +593,13 @@ async function main() {
   if (pool) console.log('DATABASE_URL detected: using Supabase/Postgres for persistence.');
   else console.log('DATABASE_URL not set: using local world.json file.');
   await loadWorld();
-  server.listen(PORT, () => {
+  const host = process.env.HOST || '0.0.0.0';
+  server.listen(PORT, host, () => {
     const distReady = fs.existsSync(path.join(DIST_DIR, 'index.html'));
-    console.log(VortexRealm DonutSMP running at http://localhost: (seed ));
-    console.log(  WS: ws://localhost:/ws);
-    console.log(  Client build: );
-    console.log(  Persistence: );
+    console.log(`VortexRealm DonutSMP running at http://${host}:${PORT} (seed ${SEED})`);
+    console.log(`  WS: ws://${host}:${PORT}/ws`);
+    console.log(`  Client build: ${distReady ? 'found' : 'MISSING (run npm run build)'}`);
+    console.log(`  Persistence: ${pool ? 'Supabase/Postgres' : 'local world.json'}`);
   });
 }
 

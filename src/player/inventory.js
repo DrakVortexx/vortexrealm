@@ -1,4 +1,4 @@
-import { itemMaxStack } from '../world/blocks.js';
+﻿import { itemMaxStack } from '../world/blocks.js';
 
 export class Inventory {
   constructor(size = 36) {
@@ -89,4 +89,18 @@ export class Inventory {
   clear() {
     this.slots.fill(null);
   }
+
+  toJSON() {
+    return this.slots.map((s) => (s ? { id: s.id, count: s.count } : null));
+  }
+
+  load(data) {
+    this.clear();
+    if (!Array.isArray(data)) return;
+    for (let i = 0; i < Math.min(this.size, data.length); i++) {
+      const s = data[i];
+      if (s && Number.isInteger(s.id) && s.id > 0) this.slots[i] = { id: s.id, count: Math.max(1, Math.min(64, parseInt(s.count, 10) || 1)) };
+    }
+  }
 }
+

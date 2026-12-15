@@ -33,6 +33,7 @@
       case 'order_request': this.cb.onOrderRequest?.(msg); break;
       case 'ah_sell_request': this.cb.onAhSellRequest?.(msg); break;
       case 'pvp_damage': this.cb.onPvpDamage?.(msg); break;
+      case 'inv': this.cb.onInv?.(msg); break;
       default: break;
     }
   }
@@ -42,5 +43,8 @@
   sendChat(text) { const clean = String(text||'').replace(/[\r\n\t]+/g,' ').trim().slice(0,200); if(!clean) return false; this.rawSend({ type:'chat', text:clean }); return true; }
   sendMove(pos,yaw,pitch) { const now = performance.now(); if (now - this.lastMove < 66) return; this.lastMove = now; this.rawSend({ type:'move', x:Math.round(pos.x*100)/100, y:Math.round(pos.y*100)/100, z:Math.round(pos.z*100)/100, yaw:Math.round(yaw*100)/100, pitch:Math.round(pitch*100)/100 }); }
   sendPvPHit(targetId, damage) { this.rawSend({ type:'pvp_hit', targetId, damage }); }
+  sendInvSync(inventory) { this.rawSend({ type:'inv_sync', inventory }); }
+  sendStateSync(state) { this.rawSend({ type:'state_sync', ...state }); }
   disconnect() { this.shouldReconnect=false; if(this._timer){clearTimeout(this._timer); this._timer=null;} if(this.ws) this.ws.close(); }
 }
+

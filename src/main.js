@@ -46,6 +46,7 @@ let myId = null, started = false, selected = 0;
 let leftHeld = false, rightHeld = false, mining = null, placeCooldown = 0, lastCreativeBreak = 0, currentTarget = null, timeOfDay = 0.28;
 let fps = 0, fpsAccum = 0, fpsFrames = 0;
 let money = 250, shards = 0, afk = false, homePos = null, spawnProtected = 28;
+let lastInvSync = 0;
 
 const highlight = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x101010, transparent: true, opacity: 0.6 }));
 highlight.visible = false; scene.add(highlight);
@@ -55,7 +56,10 @@ const _eye = new THREE.Vector3(); const _dir = new THREE.Vector3();
 let ui;
 
 function getHotbarItems() { return controls.mode === 'creative' ? creativeHotbar.map((id) => (id ? { id, count: 0 } : null)) : inventory.slots.slice(0, 9); }
-function refreshHotbar() { ui.renderHotbar(getHotbarItems(), selected); }
+function syncInventoryNow() {
+  if (net.connected) net.sendInvSync(inventory.toJSON());
+}
+function refreshHotbar() { ui.renderHotbar(getHotbarItems(), selected); syncInventoryNow(); }
 function getSelectedId() { if (controls.mode === 'creative') return creativeHotbar[selected] || 0; const slot = inventory.get(selected); return slot ? slot.id : 0; }
 function selectHotbar(index) { selected = Math.max(0, Math.min(8, index)); refreshHotbar(); if (ui.inventoryOpen) rerenderInventory(); }
 function rerenderInventory() { ui.renderInventory({ mode: controls.mode, slots: inventory.slots, palette: Object.values(B).filter((v) => v > 0) }); }
@@ -277,6 +281,7 @@ const net = new NetClient({
   onTeleport(msg) { if (!msg) return; controls.teleport(new THREE.Vector3(msg.x, msg.y, msg.z)); controls.maxAirY = msg.y; if (msg.reason==='afk') afk=true; if (msg.reason==='afk_leave') afk=false; syncHud(); },
   onGive(msg) { if (!msg) return; const left = inventory.add(msg.item, msg.count||1); refreshHotbar(); if (ui.inventoryOpen) rerenderInventory(); if (left>0) ui.showToast(`Inventory full, ${left} items lost.`); },
   onKit(msg) { for (const it of (msg.items||[])) inventory.add(it.id, it.count||1); refreshHotbar(); if (ui.inventoryOpen) rerenderInventory(); ui.showToast('Starter kit received.'); },
+  onInv(msg) { if (msg && Array.isArray(msg.inventory)) { inventory.load(msg.inventory); refreshHotbar(); if (ui.inventoryOpen) rerenderInventory(); } },
   onSellRequest(msg) { const have = inventory.count(msg.item); if (have < msg.count) { net.send({type:'sell_fail', token: msg.token}); return; } inventory.remove(msg.item, msg.count); refreshHotbar(); if (ui.inventoryOpen) rerenderInventory(); net.send({type:'sell_confirm', token: msg.token, count: msg.count}); },
   onOrderRequest(msg) { const have = inventory.count(msg.item); if (have < msg.count) { net.send({type:'order_fail', token: msg.token}); return; } inventory.remove(msg.item, msg.count); refreshHotbar(); if (ui.inventoryOpen) rerenderInventory(); net.send({type:'order_confirm', token: msg.token, count: msg.count}); },
   onAhSellRequest(msg) { // sell currently selected hotbar item
@@ -341,6 +346,7 @@ function animate(now) {
   fpsAccum += dt; fpsFrames++; if (fpsAccum >= 0.5) { fps = Math.round(fpsFrames/fpsAccum); fpsAccum=0; fpsFrames=0; }
   controls.update(dt); world.update(controls.pos); updateInteractions(dt); updateRemotePlayers(dt); updateSky(dt);
   net.sendMove(controls.pos, controls.yaw, controls.pitch);
+  if (now - lastInvSync > 5000) { lastInvSync = now; if (net.connected) net.sendStateSync({ inventory: inventory.toJSON(), x: controls.pos.x, y: controls.pos.y, z: controls.pos.z, yaw: controls.yaw, pitch: controls.pitch }); }
   ui.updateState(controls.getState(), { fps, money, shards, afk });
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
